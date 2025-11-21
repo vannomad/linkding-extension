@@ -156,6 +156,23 @@ export function removeBadge(tabId) {
   action.setBadgeText({ text: "", tabId: tabId });
 }
 
+export function showSyncingIndicator(percentage) {
+  if (!percentage) {
+    return;
+  }
+
+  const browser = getBrowser();
+  const action = browser.browserAction || browser.action;
+  action.setBadgeText({ text: `${percentage}%` });
+  action.setBadgeBackgroundColor({ color: "#5ec42fff" }); // Green color for syncing
+}
+
+export function removeSyncingIndicator() {
+  const browser = getBrowser();
+  const action = browser.browserAction || browser.action;
+  action.setBadgeText({ text: "" });
+}
+
 export function runSinglefile() {
   const browser = getBrowser();
   const extensionId = isFirefox()

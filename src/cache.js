@@ -1,4 +1,4 @@
-import { getStorageItem, setStorageItem } from "./browser";
+import { getStorageItem, setStorageItem, showSyncingIndicator, removeSyncingIndicator } from "./browser";
 import { getConfiguration, isConfigurationComplete } from "./configuration";
 import { LinkdingApi } from "./linkding";
 
@@ -7,7 +7,7 @@ const BOOKMARK_HASHSET_KEY = "ld_bookmark_hashset";
 const BOOKMARK_SYNC_METADATA_KEY = "ld_bookmark_sync_metadata";
 const LAST_FULL_SCAN_KEY = "ld_last_full_scan";
 const FULL_SCAN_INTERVAL_MS = 60 * 60 * 1000;
-const BOOKMARK_PAGE_SIZE = 200;
+const BOOKMARK_PAGE_SIZE = 1000;
 
 async function getBookmarkHashSet() {
   const json = await getStorageItem(BOOKMARK_HASHSET_KEY);
@@ -33,15 +33,22 @@ async function performFullScan(configuration) {
   const hashSet = new Set();
   let nextQuery = { limit: BOOKMARK_PAGE_SIZE };
   let maxModified = null;
+  let totalBookmarks = 0;
+  let processedBookmarks = 0;
+  const startTime = Date.now();
 
   try {
+    // Fetch total count of bookmarks (if API supports it)
+    const initialPage = await api.getBookmarks({ limit: 1 });
+    totalBookmarks = initialPage?.count || 0;
+
     while (true) {
       const page = await api.getBookmarks(nextQuery);
       const results = Array.isArray(page)
         ? page
         : Array.isArray(page?.results)
-        ? page.results
-        : [];
+          ? page.results
+          : [];
       const next = page && typeof page === "object" ? page.next : null;
 
       results.forEach((bookmark) => {
@@ -54,6 +61,16 @@ async function performFullScan(configuration) {
           maxModified = modifiedAt;
         }
       });
+
+      processedBookmarks += results.length;
+      const percentage = totalBookmarks
+        ? Math.min(Math.round((processedBookmarks / totalBookmarks) * 100), 100)
+        : 0;
+
+      // Only show the badge if 1 seconds have passed since the start
+      if (Date.now() - startTime > 1000) {
+        showSyncingIndicator(percentage);
+      }
 
       if (!next) {
         break;
@@ -69,6 +86,8 @@ async function performFullScan(configuration) {
     await saveLastFullScanTime(runTimestamp);
   } catch (error) {
     console.error("Error during full scan:", error);
+  } finally {
+    removeSyncingIndicator();
   }
 }
 
@@ -77,7 +96,12 @@ async function ensureBookmarkIndexUpToDate(configuration) {
   const now = Date.now();
 
   if (!lastFullScan || now - lastFullScan.getTime() > FULL_SCAN_INTERVAL_MS) {
-    await performFullScan(configuration);
+    showSyncingIndicator();
+    try {
+      await performFullScan(configuration);
+    } finally {
+      removeSyncingIndicator();
+    }
   } else {
     await syncBookmarks(configuration);
   }
@@ -194,8 +218,8 @@ export async function syncBookmarks(configuration) {
       const results = Array.isArray(page)
         ? page
         : Array.isArray(page?.results)
-        ? page.results
-        : [];
+          ? page.results
+          : [];
       const next = page && typeof page === "object" ? page.next : null;
 
       results.forEach((bookmark) => {
