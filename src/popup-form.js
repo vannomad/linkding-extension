@@ -9,7 +9,11 @@ import {
   removeBadge,
   runSinglefile,
 } from "./browser.js";
-import { loadServerMetadata, clearCachedServerMetadata } from "./cache.js";
+import {
+  loadServerMetadata,
+  clearCachedServerMetadata,
+  removeBookmarkFromIndex,
+} from "./cache.js";
 import { getProfile, updateProfile } from "./profile.js";
 import { getConfiguration } from "./configuration.js";
 
@@ -37,7 +41,7 @@ export class PopupForm extends LitElement {
     extensionConfiguration: { type: Object, state: true },
     loading: { type: Boolean, state: true },
     bookmarkId: { type: Number, state: true },
-    deleteBookmark: { type: Boolean, state: true },
+    lastActionWasDelete: { type: Boolean, state: true },
   };
 
   constructor() {
@@ -64,7 +68,7 @@ export class PopupForm extends LitElement {
     this.extensionConfiguration = null;
     this.loading = false;
     this.bookmarkId = null;
-    this.deleteBookmark = false;
+    this.lastActionWasDelete = false;
     this.originBookmarksLimit = 5;
     this.originBookmarks = [];
   }
@@ -194,6 +198,7 @@ export class PopupForm extends LitElement {
       await clearCachedServerMetadata();
 
       this.saveState = "success";
+      this.lastActionWasDelete = false;
 
       // Show star badge on the tab to indicate that it's now bookmarked
       // but only if precaching is enabled, since the badge will never
@@ -216,6 +221,30 @@ export class PopupForm extends LitElement {
       if (!this.bookmarkExists && this.extensionConfiguration?.runSinglefile) {
         runSinglefile();
       }
+    } catch (e) {
+      this.saveState = "error";
+      this.errorMessage = e.toString();
+      console.error(this.errorMessage);
+    }
+  }
+
+  async handleDeleteBookmark() {
+    if (!this.bookmarkExists || !this.bookmarkId) {
+      return;
+    }
+
+    try {
+      this.saveState = "loading";
+      await this.api.deleteBookmark(this.bookmarkId);
+      await clearCachedServerMetadata();
+      await removeBookmarkFromIndex(this.url);
+      if (this.tabInfo?.id) {
+        removeBadge(this.tabInfo.id);
+      }
+      this.saveState = "success";
+      this.lastActionWasDelete = true;
+      this.bookmarkExists = false;
+      this.bookmarkId = null;
     } catch (e) {
       this.saveState = "error";
       this.errorMessage = e.toString();
@@ -472,7 +501,7 @@ export class PopupForm extends LitElement {
                     <path d="M5 12l5 5l10 -10" />
                   </svg>
                   <span
-                    >${this.deleteBookmark
+                    >${this.lastActionWasDelete
                       ? "Bookmark deleted"
                       : "Bookmark saved"}</span
                   >
@@ -493,42 +522,18 @@ export class PopupForm extends LitElement {
                     ? html`
                         <button
                           type="button"
-                          class="btn btn-error btn-wide ${this.deleteBookmark
-                            ? "d-none"
+                          class="btn btn-error btn-wide ${this.saveState ===
+                          "loading"
+                            ? "loading"
                             : ""}"
+                          ?disabled="${this.saveState === "loading"}"
                           @click="${(e) => {
                             e.preventDefault();
-                            this.toggleDeleteBookmark();
+                            this.handleDeleteBookmark();
                           }}"
                         >
                           Delete
                         </button>
-                        <div class="${!this.deleteBookmark ? "d-none" : ""}">
-                          <button
-                            type="button"
-                            class="btn btn-wide"
-                            @click="${(e) => {
-                              e.preventDefault();
-                              this.toggleDeleteBookmark();
-                            }}"
-                          >
-                            Cancel
-                          </button>
-                          <button
-                            type="button"
-                            class="btn btn-error btn-wide ${this.saveState ===
-                            "loading"
-                              ? "loading"
-                              : ""}"
-                            ?disabled="${this.saveState === "loading"}"
-                            @click="${(e) => {
-                              e.preventDefault();
-                              this.handleDeleteBookmark();
-                            }}"
-                          >
-                            Confirm
-                          </button>
-                        </div>
                       `
                     : ""}
                   <span style="flex:1;"></span>

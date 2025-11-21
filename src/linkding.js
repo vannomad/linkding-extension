@@ -3,24 +3,43 @@ export class LinkdingApi {
     this.configuration = configuration;
   }
 
-  async getBookmarks(q, modifiedSince, addedSince) {
+  async getBookmarks(options = {}) {
     const configuration = this.configuration;
-    const params = new URLSearchParams();
+    const {
+      q,
+      modifiedSince,
+      addedSince,
+      limit,
+      offset,
+      pageUrl,
+    } = options;
 
-    if (q) {
-      params.append('q', q);
-    }
-    if (modifiedSince) {
-      params.append('modified_since', modifiedSince);
-    }
-    if (addedSince) {
-      params.append('added_since', addedSince);
-    }
+    let url = pageUrl;
 
-    const queryString = params.toString();
-    const url = queryString 
-      ? `${configuration.baseUrl}/api/bookmarks/?${queryString}`
-      : `${configuration.baseUrl}/api/bookmarks/`;
+    if (!url) {
+      const params = new URLSearchParams();
+
+      if (q) {
+        params.append("q", q);
+      }
+      if (modifiedSince) {
+        params.append("modified_since", modifiedSince);
+      }
+      if (addedSince) {
+        params.append("added_since", addedSince);
+      }
+      if (Number.isInteger(limit)) {
+        params.append("limit", String(limit));
+      }
+      if (Number.isInteger(offset)) {
+        params.append("offset", String(offset));
+      }
+
+      const queryString = params.toString();
+      url = queryString
+        ? `${configuration.baseUrl}/api/bookmarks/?${queryString}`
+        : `${configuration.baseUrl}/api/bookmarks/`;
+    }
 
     return fetch(url, {
       headers: {
