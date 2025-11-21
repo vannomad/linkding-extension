@@ -9,6 +9,14 @@ const LAST_FULL_SCAN_KEY = "ld_last_full_scan";
 const FULL_SCAN_INTERVAL_MS = 60 * 60 * 1000;
 const BOOKMARK_PAGE_SIZE = 1000;
 
+async function hashUrl(url) {
+  const encoder = new TextEncoder();
+  const data = encoder.encode(url);
+  const hashBuffer = await crypto.subtle.digest('SHA-256', data);
+  const hashArray = Array.from(new Uint8Array(hashBuffer));
+  return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
 async function getBookmarkHashSet() {
   const json = await getStorageItem(BOOKMARK_HASHSET_KEY);
   return json ? new Set(JSON.parse(json)) : new Set();
@@ -51,16 +59,17 @@ async function performFullScan(configuration) {
           : [];
       const next = page && typeof page === "object" ? page.next : null;
 
-      results.forEach((bookmark) => {
+      for (const bookmark of results) {
         if (bookmark?.url) {
-          hashSet.add(bookmark.url);
+          const urlHash = await hashUrl(bookmark.url);
+          hashSet.add(urlHash);
         }
 
         const modifiedAt = bookmark?.date_modified || bookmark?.date_added;
         if (modifiedAt && (!maxModified || modifiedAt > maxModified)) {
           maxModified = modifiedAt;
         }
-      });
+      }
 
       processedBookmarks += results.length;
       const percentage = totalBookmarks
@@ -121,9 +130,12 @@ export async function loadServerMetadata(url, precacheRequest = false) {
   const cachedMetadata = await getCachedServerMetadata();
 
   if (cachedMetadata && cachedMetadata.metadata?.url === url) {
-    if (cachedMetadata.bookmark?.url && !hashSet.has(cachedMetadata.bookmark.url)) {
-      hashSet.add(cachedMetadata.bookmark.url);
-      await saveBookmarkHashSet(hashSet);
+    if (cachedMetadata.bookmark?.url) {
+      const urlHash = await hashUrl(cachedMetadata.bookmark.url);
+      if (!hashSet.has(urlHash)) {
+        hashSet.add(urlHash);
+        await saveBookmarkHashSet(hashSet);
+      }
     }
     return cachedMetadata;
   }
@@ -131,7 +143,8 @@ export async function loadServerMetadata(url, precacheRequest = false) {
   const shouldFetchMetadata = configuration.precacheEnabled || !precacheRequest;
 
   if (!shouldFetchMetadata) {
-    if (hashSet.has(url)) {
+    const urlHash = await hashUrl(url);
+    if (hashSet.has(urlHash)) {
       // Avoid hitting the API by answering from the locally synced hash set.
       return {
         bookmark: { url },
@@ -150,9 +163,12 @@ export async function loadServerMetadata(url, precacheRequest = false) {
       tabMetadata.bookmark = await api.getBookmark(tabMetadata.bookmark.id);
     }
 
-    if (tabMetadata.bookmark?.url && !hashSet.has(tabMetadata.bookmark.url)) {
-      hashSet.add(tabMetadata.bookmark.url);
-      await saveBookmarkHashSet(hashSet);
+    if (tabMetadata.bookmark?.url) {
+      const urlHash = await hashUrl(tabMetadata.bookmark.url);
+      if (!hashSet.has(urlHash)) {
+        hashSet.add(urlHash);
+        await saveBookmarkHashSet(hashSet);
+      }
     }
 
     await cacheServerMetadata(tabMetadata);
@@ -183,7 +199,8 @@ export async function removeBookmarkFromIndex(url) {
   }
 
   const hashSet = await getBookmarkHashSet();
-  if (hashSet.delete(url)) {
+  const urlHash = await hashUrl(url);
+  if (hashSet.delete(urlHash)) {
     await saveBookmarkHashSet(hashSet);
   }
 }
