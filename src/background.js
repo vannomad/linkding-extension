@@ -112,9 +112,8 @@ browser.tabs.onActivated.addListener(async (activeInfo) => {
 });
 
 browser.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
-  // Only interested in URL changes
   // Ignore URL changes in non-active tabs
-  if (!changeInfo.url || !tab.active) {
+  if (!tab.active) {
     return;
   }
 
