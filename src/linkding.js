@@ -3,6 +3,39 @@ export class LinkdingApi {
     this.configuration = configuration;
   }
 
+  async getBookmarks(q, modifiedSince, addedSince) {
+    const configuration = this.configuration;
+    const params = new URLSearchParams();
+
+    if (q) {
+      params.append('q', q);
+    }
+    if (modifiedSince) {
+      params.append('modified_since', modifiedSince);
+    }
+    if (addedSince) {
+      params.append('added_since', addedSince);
+    }
+
+    const queryString = params.toString();
+    const url = queryString 
+      ? `${configuration.baseUrl}/api/bookmarks/?${queryString}`
+      : `${configuration.baseUrl}/api/bookmarks/`;
+
+    return fetch(url, {
+      headers: {
+        Authorization: `Token ${configuration.token}`,
+      },
+    }).then((response) => {
+      if (response.status === 200) {
+        return response.json();
+      }
+      return Promise.reject(
+        `Error retrieving bookmarks: ${response.statusText}`,
+      );
+    });
+  }
+
   async getBookmark(bookmarkId) {
     const configuration = this.configuration;
 
